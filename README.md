@@ -1,5 +1,7 @@
 # Bunkmate
 
+**Download the Android app (APK):** https://github.com/Abhinav-836/Bunkmate/releases/latest
+
 **Attendance, timetable and deadlines for college students, in one app.**
 
 Bunkmate answers the question every student asks before skipping a class: *can I afford to?* Mark each class with one tap and it tells you, per subject, exactly how many classes you can still skip, or how many in a row you need to attend to get back above your college's cutoff (75% by default).
