@@ -1,12 +1,14 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { addDays, format, isToday, isYesterday } from 'date-fns';
+import { addDays, format, isToday, isTomorrow, isYesterday } from 'date-fns';
 import { Button, Card, Empty, Icon, ProgressBar, Row, Screen, SectionTitle } from '@/components/ui';
 import { useApp } from '@/context/AppContext';
 import { Radius, Spacing, Type } from '@/constants/theme';
 import { formatPercent, overallStats, planSkipDay, statsFor, verdictFor } from '@/lib/attendance';
+import { shareBackup } from '@/lib/backup';
 import { dateKey, formatTime12, fromDateKey, isoWeekday, relativeDue, safeParse } from '@/lib/dates';
+import { afterSemester, classesOn, daysSinceBackup, needsBackupNudge } from '@/lib/reminders';
 import type { AttendanceStatus } from '@/lib/types';
 
 const STATUS: { key: AttendanceStatus; label: string; spoken: string }[] = [
@@ -25,10 +27,15 @@ function greeting() {
 
 export default function TodayScreen() {
   const router = useRouter();
-  const { data, colors, markClass, markDay, toggleDeadline } = useApp();
+  const { data, colors, markClass, markDay, toggleDeadline, updateSettings } = useApp();
   const od = data.settings.odCountsPresent;
   const [day, setDay] = useState(dateKey());
+  const [hideBackup, setHideBackup] = useState(false);
   const date = fromDateKey(day);
+  const todayKey = dateKey();
+  // Up to 60 days ahead, to mark holidays in advance (attendance itself is marked on the day)
+  const future = day > todayKey;
+  const lastDay = dateKey(addDays(new Date(), 60));
 
   const subjects = useMemo(() => new Map(data.subjects.map((s) => [s.id, s])), [data.subjects]);
   const overall = overallStats(data.subjects, data.records, od);
@@ -44,10 +51,23 @@ export default function TodayScreen() {
   const isHoliday = classes.length > 0 && dayMarks.every((m) => m === 'cancelled');
   const allPresent = classes.length > 0 && dayMarks.every((m) => m === 'present');
 
-  // "Can I skip tomorrow?" always looks at the real tomorrow, whatever day is being viewed
+  // "Can I skip tomorrow?" always looks at the real tomorrow, whatever day is being viewed.
+  // Classes already marked cancelled (a holiday) don't count.
   const tomorrow = addDays(new Date(), 1);
-  const tomorrowSlots = data.slots.filter((s) => s.day === isoWeekday(tomorrow) && subjects.has(s.subjectId));
+  const tomorrowAll = data.slots.filter((s) => s.day === isoWeekday(tomorrow) && subjects.has(s.subjectId));
+  const tomorrowSlots = classesOn(data, tomorrow);
+  const tomorrowHoliday = tomorrowAll.length > 0 && tomorrowSlots.length === 0;
   const skipPlan = planSkipDay(data.subjects, data.records, tomorrowSlots, od);
+
+  const showBackup = !hideBackup && needsBackupNudge(data, new Date());
+  const backupDays = daysSinceBackup(data.settings.lastBackupAt, new Date());
+  const backUp = async () => {
+    try {
+      if (await shareBackup(data)) updateSettings({ lastBackupAt: new Date().toISOString() });
+    } catch {
+      router.push('/settings');
+    }
+  };
 
   const now = Date.now();
   const soon = data.deadlines
@@ -61,7 +81,7 @@ export default function TodayScreen() {
 
   const studiedToday = data.sessions.filter((s) => s.date === dateKey()).reduce((a, s) => a + s.minutes, 0);
 
-  const dayLabel = isToday(date) ? 'Today' : isYesterday(date) ? 'Yesterday' : format(date, 'EEE, d MMM');
+  const dayLabel = isToday(date) ? 'Today' : isYesterday(date) ? 'Yesterday' : isTomorrow(date) ? 'Tomorrow' : format(date, 'EEE, d MMM');
 
   if (data.subjects.length === 0) {
     return (
@@ -125,6 +145,27 @@ export default function TodayScreen() {
         ) : null}
       </Card>
 
+      {/* Backup reminder */}
+      {showBackup ? (
+        <Card>
+          <Row style={{ alignItems: 'flex-start' }}>
+            <View style={[styles.round, { backgroundColor: colors.warningSoft }]}>
+              <Icon name="backup" color={colors.warning} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[Type.h3, { color: colors.text }]}>Back up your attendance</Text>
+              <Text style={[Type.small, { color: colors.textSecondary }]}>
+                {backupDays === null ? 'You have never backed up.' : `Last backup ${backupDays} days ago.`} Everything lives only on this phone: send a copy to Drive or to yourself.
+              </Text>
+            </View>
+          </Row>
+          <Row style={{ marginTop: Spacing.md }}>
+            <Button title="Back up now" icon="ios-share" compact style={{ flex: 1 }} onPress={backUp} />
+            <Button title="Not now" kind="ghost" compact onPress={() => setHideBackup(true)} />
+          </Row>
+        </Card>
+      ) : null}
+
       {/* Classes */}
       <SectionTitle
         action={
@@ -135,10 +176,10 @@ export default function TodayScreen() {
             <Text style={[Type.small, { color: colors.text, fontWeight: '600', minWidth: 80, textAlign: 'center' }]}>{dayLabel}</Text>
             <Pressable
               accessibilityLabel="Next day"
-              disabled={isToday(date)}
+              disabled={day >= lastDay}
               onPress={() => setDay(dateKey(addDays(date, 1)))}
               hitSlop={8}
-              style={{ opacity: isToday(date) ? 0.3 : 1 }}>
+              style={{ opacity: day >= lastDay ? 0.3 : 1 }}>
               <Icon name="chevron-right" color={colors.primary} />
             </Pressable>
           </Row>
@@ -146,7 +187,24 @@ export default function TodayScreen() {
         Classes
       </SectionTitle>
 
-      {classes.length > 0 ? (
+      {future && classes.length > 0 ? (
+        <>
+          {isHoliday ? (
+            <Button title="Holiday · Undo" icon="undo" kind="secondary" compact onPress={() => markDay(day, classes, null)} />
+          ) : (
+            <Button title="Mark as holiday" icon="beach-access" kind="secondary" compact onPress={() => markDay(day, classes, 'cancelled')} />
+          )}
+          <Text style={[Type.small, { color: colors.textTertiary, marginTop: Spacing.sm, marginBottom: Spacing.md }]}>
+            {isHoliday
+              ? 'No class reminders on this day.'
+              : afterSemester(data.settings.semesterEnd, day)
+                ? 'After the semester ends: no reminders.'
+                : 'A future day. Mark it as a holiday to skip its reminders; attendance is marked on the day.'}
+          </Text>
+        </>
+      ) : null}
+
+      {!future && classes.length > 0 ? (
         <Row style={{ marginBottom: Spacing.md }}>
           {isHoliday ? (
             <Button title="Holiday · Undo" icon="undo" kind="secondary" compact style={{ flex: 1 }} onPress={() => markDay(day, classes, null)} />
@@ -200,6 +258,11 @@ export default function TodayScreen() {
                   </Text>
                 </View>
               </Row>
+              {future ? (
+                <Text style={[Type.small, { marginTop: Spacing.sm, color: mark?.status === 'cancelled' ? colors.warning : colors.textTertiary }]}>
+                  {mark?.status === 'cancelled' ? 'Holiday / cancelled' : 'Mark attendance on the day'}
+                </Text>
+              ) : (
               <Row style={{ marginTop: Spacing.md }}>
                 {STATUS.map((s) => {
                   const active = mark?.status === s.key;
@@ -223,6 +286,7 @@ export default function TodayScreen() {
                   );
                 })}
               </Row>
+              )}
             </Card>
           );
         })
@@ -233,7 +297,9 @@ export default function TodayScreen() {
         <>
           <SectionTitle>Can I skip tomorrow?</SectionTitle>
           <Card>
-            {skipPlan.rows.length === 0 ? (
+            {tomorrowHoliday ? (
+              <Text style={[Type.body, { color: colors.textSecondary }]}>Tomorrow is marked as a holiday.</Text>
+            ) : skipPlan.rows.length === 0 ? (
               <Text style={[Type.body, { color: colors.textSecondary }]}>No classes tomorrow ({format(tomorrow, 'EEEE')}).</Text>
             ) : (
               <>

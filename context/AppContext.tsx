@@ -83,8 +83,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     saveData(data).catch((e) => console.warn('Save failed', e));
   }, [data, ready]);
 
-  // Re-plan reminders when anything they depend on changes (debounced)
+  // Re-plan reminders when anything they depend on changes (debounced).
+  // Class reminders are dated (see lib/reminders.ts), so a new day, a
+  // holiday or a new semester end date re-plans them too.
+  const today = dateKey();
   const reminderKey = JSON.stringify([
+    today,
+    data.settings.semesterEnd,
+    data.records.filter((r) => r.status === 'cancelled' && r.slotId && r.date >= today).map((r) => [r.date, r.slotId]),
     data.slots,
     data.deadlines.map((d) => [d.id, d.title, d.due, d.done, d.type, d.subjectId]),
     data.subjects.map((s) => [s.id, s.name]),
@@ -101,13 +107,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   // Evening "mark attendance" reminder depends on today's marks too, so it has
   // its own (cheaper) scheduler that re-runs when those change.
-  const today = dateKey();
   const dailyKey = JSON.stringify([
     today,
     data.settings.dailyReminder,
+    data.settings.semesterEnd,
     data.slots.map((s) => [s.id, s.day, s.subjectId]),
     data.subjects.map((s) => s.id),
-    data.records.filter((r) => r.date === today && r.slotId).map((r) => r.slotId),
+    data.records.filter((r) => r.date >= today && r.slotId).map((r) => [r.date, r.slotId]),
   ]);
   useEffect(() => {
     if (!ready) return;

@@ -20,6 +20,7 @@ Everything stays on your phone. No account, no ads, works offline.
 **Attendance**
 - One tap per class: Present, Absent, OD (on duty / medical / sports leave) or Cancelled. Tap again to undo. Cancelled classes don't count.
 - **Holiday** and **All present** buttons mark the whole day in one tap, with undo.
+- **Plan holidays ahead:** go forward to any day in the next 60 days and mark it as a holiday. Its class reminders are skipped and "Can I skip tomorrow?" knows about it.
 - **"Can I skip tomorrow?"** gives one answer for the whole day, with each subject's percentage after skipping.
 - A clear verdict for each subject, such as *"You can skip 3 classes"*, *"On the edge: don't skip the next class"* or *"Attend the next 4 classes to reach 75%"*.
 - **What-if planner:** see your percentage if you skip or attend the next *N* classes.
@@ -33,7 +34,7 @@ Everything stays on your phone. No account, no ads, works offline.
 - Weekly schedule from Monday to Saturday (Sunday optional), with lectures, labs and tutorials, rooms and clash warnings.
 - Add the same class to several days at once.
 - **Share with your class:** tap Share on the Timetable tab and send the message to your class group. Classmates paste it under Import and get every subject and class in one go. The message holds only subjects and classes (no attendance, deadlines or grades), and works without an account or internet server. Subjects with the same name and code are matched to ones you already have, so your attendance carries on.
-- **Reminders before every class** (5, 10, 15 or 30 minutes, or off).
+- **Reminders before every class** (5, 10, 15 or 30 minutes, or off). No reminders on holidays or after the semester's last day (set it in Settings).
 
 **Deadlines**
 - Assignments, exams, quizzes, lab records and projects, tagged by subject.
@@ -43,7 +44,8 @@ Everything stays on your phone. No account, no ads, works offline.
 **More**
 - **Study timer** that keeps counting when the phone is locked and notifies you when it's done, plus a study log.
 - **CGPA calculator:** SGPA per semester and credit-weighted CGPA on the 10-point scale (O, A+, A, B+, B, C, P, F), or typed grade points.
-- **Backup:** export everything as text and import it on another phone.
+- **Backup:** export everything as text and import it on another phone. The Today screen reminds you if you haven't backed up for two weeks.
+- If saved data ever can't be read, the app keeps a rescue copy instead of overwriting it.
 - Light, dark or match-phone theme.
 
 ## Run it

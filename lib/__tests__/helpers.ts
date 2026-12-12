@@ -13,7 +13,7 @@ export function emptyDataForTests(): AppData {
     timer: { endsAt: null, pausedRemaining: null, durationMin: 25, label: '' },
     settings: {
       defaultTarget: 75, classReminderMinutes: 10, deadlineReminders: true, theme: 'system',
-      showSaturday: true, showSunday: false, odCountsPresent: true, dailyReminder: '18:00', onboarded: true,
+      showSaturday: true, showSunday: false, odCountsPresent: true, dailyReminder: '18:00', semesterEnd: null, lastBackupAt: null, onboarded: true,
     },
   };
 }

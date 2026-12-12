@@ -1,19 +1,25 @@
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { addDays } from 'date-fns';
-import { dateKey, fromMinutes, isoWeekday, toMinutes, formatTime12, safeParse } from './dates';
-import type { AppData, Weekday } from './types';
+import { dateKey, isoWeekday, toMinutes, formatTime12, safeParse } from './dates';
+import { afterSemester, planClassReminders } from './reminders';
+import type { AppData } from './types';
 
 // Local (on-device) notifications only. No push server, no account.
 
 const CHANNEL = 'reminders';
 const STUDY_ID = 'study-timer';
 const DAILY_PREFIX = 'daily-';
-const DAILY_DAYS = 7;
 const supported = Platform.OS === 'ios' || Platform.OS === 'android';
-// iOS keeps at most 64 pending notifications per app. Classes and deadlines
-// get 52, the evening reminder 7, the study timer 1.
-const MAX_SCHEDULED = 52;
+const ios = Platform.OS === 'ios';
+// Reminders are planned this many days ahead and planned again whenever the
+// app opens on a new day, so they only run out if the app isn't opened for
+// that long.
+const DAILY_DAYS = ios ? 7 : 14;
+const CLASS_DAYS = 14;
+// iOS keeps at most 64 pending notifications per app: classes and deadlines
+// get 52, the evening reminder 7, the study timer 1. Android allows far more.
+const MAX_SCHEDULED = ios ? 52 : 200;
 
 if (supported) {
   Notifications.setNotificationHandler({
@@ -49,9 +55,6 @@ export async function ensurePermission(): Promise<boolean> {
   return asked.granted;
 }
 
-/** ISO weekday (1 = Mon) -> expo weekday (1 = Sun). */
-const toExpoWeekday = (d: Weekday) => (d % 7) + 1;
-
 type Planned = { id: string; when: number; request: Notifications.NotificationRequestInput };
 
 /**
@@ -75,41 +78,23 @@ export async function rescheduleAll(data: AppData): Promise<void> {
   const planned: Planned[] = [];
   const now = Date.now();
 
-  // Weekly class reminders
+  // Class reminders for the next CLASS_DAYS days, skipping holidays and days after the semester
   const before = data.settings.classReminderMinutes;
-  if (before > 0) {
-    for (const slot of data.slots) {
-      const subject = subjects.get(slot.subjectId);
-      if (!subject) continue;
-      const startMin = toMinutes(slot.start);
-      let at = startMin - before;
-      let day = slot.day as number;
-      if (at < 0) {
-        // Reminder falls on the previous day (e.g. a 12:05 AM class)
-        at += 1440;
-        day = day === 1 ? 7 : day - 1;
-      }
-      const [hour, minute] = fromMinutes(at).split(':').map(Number);
-      planned.push({
-        id: `class-${slot.id}`,
-        when: 0, // recurring: always keep
-        request: {
-          identifier: `class-${slot.id}`,
-          content: {
-            title: `${subject.name} in ${before} min`,
-            body: `${formatTime12(slot.start)}${slot.room ? ` · ${slot.room}` : ''}${slot.kind !== 'lecture' ? ` · ${slot.kind}` : ''}`,
-            data: { kind: 'class', slotId: slot.id },
-          },
-          trigger: {
-            type: Notifications.SchedulableTriggerInputTypes.WEEKLY,
-            weekday: toExpoWeekday(day as Weekday),
-            hour,
-            minute,
-            channelId: CHANNEL,
-          },
+  for (const r of planClassReminders(data, new Date(now), CLASS_DAYS)) {
+    const { slot } = r;
+    planned.push({
+      id: r.id,
+      when: r.when,
+      request: {
+        identifier: r.id,
+        content: {
+          title: `${r.subjectName} in ${before} min`,
+          body: `${formatTime12(slot.start)}${slot.room ? ` · ${slot.room}` : ''}${slot.kind !== 'lecture' ? ` · ${slot.kind}` : ''}`,
+          data: { kind: 'class', slotId: slot.id, date: r.date },
         },
-      });
-    }
+        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: r.when, channelId: CHANNEL },
+      },
+    });
   }
 
   // One-off deadline reminders: a day before and an hour before
@@ -148,7 +133,7 @@ export async function rescheduleAll(data: AppData): Promise<void> {
     }
   }
 
-  // Classes first (they repeat every week), then the soonest deadlines
+  // Soonest first, so if there are too many the far-off ones wait for the next re-plan
   planned.sort((a, b) => a.when - b.when);
   for (const p of planned.slice(0, MAX_SCHEDULED)) {
     try {
@@ -160,7 +145,7 @@ export async function rescheduleAll(data: AppData): Promise<void> {
 }
 
 /**
- * Evening "mark today's attendance" reminder for the next 7 days that have
+ * Evening "mark today's attendance" reminder for the next days that have
  * classes. Local notifications can't check anything when they fire, so today's
  * reminder is simply not scheduled once every class today is marked; this runs
  * again whenever a mark changes.
@@ -187,6 +172,7 @@ export async function rescheduleDaily(data: AppData): Promise<void> {
   for (let i = 0; i < DAILY_DAYS; i++) {
     const day = addDays(new Date(), i);
     const key = dateKey(day);
+    if (afterSemester(data.settings.semesterEnd, key)) break;
     const slots = data.slots.filter((s) => s.day === isoWeekday(day) && subjectIds.has(s.subjectId));
     if (slots.length === 0) continue;
     const marked = new Set(data.records.filter((r) => r.date === key && r.slotId).map((r) => r.slotId));

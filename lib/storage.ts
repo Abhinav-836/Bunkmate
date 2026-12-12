@@ -12,6 +12,8 @@ export const DEFAULT_SETTINGS: Settings = {
   showSunday: false,
   odCountsPresent: true,
   dailyReminder: '18:00',
+  semesterEnd: null,
+  lastBackupAt: null,
   onboarded: false,
 };
 

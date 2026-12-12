@@ -1,10 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { Platform, ScrollView, Share, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import * as Notifications from 'expo-notifications';
+import { addDays } from 'date-fns';
 import { Button, Card, Chip, Label, Row, SectionTitle, Sheet, Stepper, Wrap } from '@/components/ui';
+import { DatePicker } from '@/components/pickers';
 import { useApp } from '@/context/AppContext';
 import { Radius, Spacing, Type } from '@/constants/theme';
 import { confirmAction, notify } from '@/lib/confirm';
+import { shareBackup } from '@/lib/backup';
+import { dateKey } from '@/lib/dates';
+import { daysSinceBackup } from '@/lib/reminders';
 import { exportJson, parseBackup } from '@/lib/storage';
 import type { ThemeSetting } from '@/lib/types';
 
@@ -45,17 +50,21 @@ export default function SettingsScreen() {
     );
 
   const doExport = async () => {
-    const json = exportJson(data);
     if (!mobile) {
-      setExportText(json);
+      setExportText(exportJson(data));
+      updateSettings({ lastBackupAt: new Date().toISOString() });
       return;
     }
     try {
-      await Share.share({ title: 'Bunkmate backup', message: json });
+      if (await shareBackup(data)) updateSettings({ lastBackupAt: new Date().toISOString() });
     } catch {
-      setExportText(json);
+      setExportText(exportJson(data));
     }
   };
+
+  const backupDays = daysSinceBackup(s.lastBackupAt, new Date());
+  const backupLabel =
+    backupDays === null ? 'Never backed up' : backupDays === 0 ? 'Last backup: today' : `Last backup: ${backupDays} day${backupDays === 1 ? '' : 's'} ago`;
 
   const doImport = () => {
     let next;
@@ -160,6 +169,26 @@ export default function SettingsScreen() {
         </Row>
       </Card>
 
+      <SectionTitle>Semester</SectionTitle>
+      <Card>
+        <Text style={[Type.small, { color: colors.textSecondary, marginBottom: Spacing.md }]}>
+          After the last day of classes, class and evening reminders stop. Holidays: go to a future day on the Today tab and tap Mark as holiday.
+        </Text>
+        {s.semesterEnd ? (
+          <>
+            <DatePicker label="Last day of classes" value={s.semesterEnd} onChange={(v) => updateSettings({ semesterEnd: v })} />
+            <Button title="Clear date" kind="ghost" compact style={{ alignSelf: 'flex-start' }} onPress={() => updateSettings({ semesterEnd: null })} />
+          </>
+        ) : (
+          <Button
+            title="Set last day of classes"
+            icon="event"
+            kind="secondary"
+            onPress={() => updateSettings({ semesterEnd: dateKey(addDays(new Date(), 90)) })}
+          />
+        )}
+      </Card>
+
       <SectionTitle>Appearance</SectionTitle>
       <Card>
         <Wrap>
@@ -172,8 +201,9 @@ export default function SettingsScreen() {
       <SectionTitle>Backup</SectionTitle>
       <Card>
         <Text style={[Type.small, { color: colors.textSecondary, marginBottom: Spacing.md }]}>
-          Everything is stored only on this phone. Export a backup before switching phones or reinstalling, and save it somewhere safe (for example, send it to yourself).
+          Everything is stored only on this phone. Export a backup every couple of weeks and save it somewhere safe (Drive, or send it to yourself on WhatsApp).
         </Text>
+        <Text style={[Type.body, { color: backupDays === null || backupDays >= 14 ? colors.warning : colors.text, marginBottom: Spacing.md }]}>{backupLabel}</Text>
         <Row>
           <Button title="Export" icon="ios-share" kind="secondary" style={{ flex: 1 }} onPress={doExport} />
           <Button title="Import" icon="download" kind="secondary" style={{ flex: 1 }} onPress={() => setImporting(true)} />

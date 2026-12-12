@@ -106,6 +106,10 @@ export type Settings = {
   odCountsPresent: boolean;
   /** "HH:mm" for the evening "mark today's attendance" reminder, or null for off. */
   dailyReminder: string | null;
+  /** Last day of classes this semester (yyyy-MM-dd). Class and evening reminders stop after it. null = not set. */
+  semesterEnd: string | null;
+  /** ISO time of the last backup shared from the app, or null if never. */
+  lastBackupAt: string | null;
   onboarded: boolean;
 };
 
