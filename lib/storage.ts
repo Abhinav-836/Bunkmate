@@ -53,13 +53,26 @@ export function normalize(raw: unknown): AppData {
   };
 }
 
+/** Where an unreadable save is copied before the app starts fresh, e.g. bunkmate:rescue:2026-12-12T12:00:00.000Z */
+const RESCUE_PREFIX = 'bunkmate:rescue:';
+
 export async function loadData(): Promise<AppData> {
+  let json: string | null = null;
   try {
-    const json = await AsyncStorage.getItem(KEY);
+    json = await AsyncStorage.getItem(KEY);
     if (!json) return emptyData();
     return normalize(JSON.parse(json));
   } catch (e) {
     console.warn('Could not read saved data, starting fresh', e);
+    // The app saves right after loading, which would overwrite the old data for
+    // good. Keep a copy first so the data is never lost and can be restored later.
+    if (json) {
+      try {
+        await AsyncStorage.setItem(RESCUE_PREFIX + new Date().toISOString(), json);
+      } catch {
+        // nothing more we can do
+      }
+    }
     return emptyData();
   }
 }
