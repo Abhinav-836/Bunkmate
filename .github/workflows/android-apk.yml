@@ -5,6 +5,16 @@ on:
     branches: [main]
   workflow_dispatch: # adds a "Run workflow" button in the Actions tab
 
+# A newer push cancels an older build still running, so an old APK can never
+# replace a newer one on the release.
+concurrency:
+  group: android-apk
+  cancel-in-progress: true
+
+# Needed to put the APK on the GitHub release.
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -50,3 +60,19 @@ jobs:
           name: bunkmate-apk
           path: android/app/build/outputs/apk/release/app-release.apk
           retention-days: 30
+
+      # The README's download link (releases/latest) always gets the newest APK:
+      # the APK on the release for this app version (v + "version" in app.json)
+      # is replaced on every build. A new version gets a new release.
+      - name: Put the APK on the GitHub release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v$(node -p "require('./app.json').expo.version")"
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "Bunkmate $TAG" \
+              --notes "Android app. Download app-release.apk below and open it on your phone."
+          fi
+          gh release upload "$TAG" android/app/build/outputs/apk/release/app-release.apk --clobber
+          echo "Uploaded to https://github.com/${{ github.repository }}/releases/tag/$TAG"
