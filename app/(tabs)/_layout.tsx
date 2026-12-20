@@ -26,7 +26,8 @@ export default function TabLayout() {
         <Tabs.Screen
           key={t.name}
           name={t.name}
-          options={{ title: t.title, tabBarIcon: ({ color }) => <Icon name={t.icon} size={24} color={color} /> }}
+          options={{ title: t.title, // React Navigation 7.x types the tint as ColorValue; the tab bar always passes a colour string.
+          tabBarIcon: ({ color }) => <Icon name={t.icon} size={24} color={color as string} /> }}
         />
       ))}
     </Tabs>

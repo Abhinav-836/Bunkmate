@@ -25,7 +25,7 @@ export default function StudyScreen() {
   const { timer } = data;
   const [minutes, setMinutes] = useState(timer.durationMin || 25);
   const [label, setLabel] = useState(timer.label);
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(() => Date.now());
 
   const running = timer.endsAt !== null;
   const paused = timer.pausedRemaining !== null;
